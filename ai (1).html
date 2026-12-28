@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>貓咪跑酷 - 3D 屋頂跑酷遊戲</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #c9dce6;
+      touch-action: none;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+    .glass-card {
+      background: rgba(255, 250, 244, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 10px 30px rgba(74, 59, 50, 0.14);
+    }
+    /* First-person cat whiskers overlay */
+    #fp-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.25s ease;
+    }
+    .whisker {
+      position: absolute;
+      height: 2.5px;
+      background: rgba(255, 255, 255, 0.82);
+      border-radius: 999px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+    }
+    /* Milk dash speed lines */
+    #speed-lines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      background: radial-gradient(circle, transparent 48%, rgba(255, 214, 112, 0.35) 100%);
+      animation: pulseLines 0.18s infinite alternate;
+    }
+    @keyframes pulseLines {
+      from { opacity: 0.45; }
+      to { opacity: 0.9; }
+    }
+    /* Floating paw animation in FP view */
+    .fp-paw {
+      position: fixed;
+      bottom: -18px;
+      width: 150px;
+      height: 165px;
+      pointer-events: none;
+      z-index: 4;
+      transition: transform 0.08s ease-out;
+    }
+    @media (max-width: 640px) {
+      .fp-paw {
+        width: 105px;
+        height: 118px;
+        bottom: -14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- First-Person Whiskers & Paws Overlay -->
+  <div id="fp-overlay" class="hidden">
+    <!-- Left Whiskers -->
+    <div class="whisker w-20 sm:w-32 top-[52%] -left-2 rotate-6"></div>
+    <div class="whisker w-24 sm:w-36 top-[56%] -left-2 rotate-0"></div>
+    <div class="whisker w-20 sm:w-32 top-[60%] -left-2 -rotate-6"></div>
+    <!-- Right Whiskers -->
+    <div class="whisker w-20 sm:w-32 top-[52%] -right-2 -rotate-6"></div>
+    <div class="whisker w-24 sm:w-36 top-[56%] -right-2 rotate-0"></div>
+    <div class="whisker w-20 sm:w-32 top-[60%] -right-2 rotate-6"></div>
+
+    <!-- Left Cat Paw -->
+    <svg id="fp-paw-left" class="fp-paw left-[12%] sm:left-[22%]" viewBox="0 0 120 140">
+      <ellipse cx="60" cy="100" rx="44" ry="52" fill="#E89D65" stroke="#B86E3E" stroke-width="4" />
+      <ellipse cx="60" cy="112" rx="34" ry="38" fill="#FFF8F0" />
+      <ellipse cx="60" cy="68" rx="18" ry="14" fill="#F2A7A7" />
+      <ellipse cx="32" cy="48" rx="10" ry="13" fill="#F2A7A7" transform="rotate(-18 32 48)" />
+      <ellipse cx="60" cy="38" rx="10" ry="13" fill="#F2A7A7" />
+      <ellipse cx="88" cy="48" rx="10" ry="13" fill="#F2A7A7" transform="rotate(18 88 48)" />
+    </svg>
+    <!-- Right Cat Paw -->
+    <svg id="fp-paw-right" class="fp-paw right-[12%] sm:right-[22%]" viewBox="0 0 120 140">
+      <ellipse cx="60" cy="100" rx="44" ry="52" fill="#E89D65" stroke="#B86E3E" stroke-width="4" />
+      <ellipse cx="60" cy="112" rx="34" ry="38" fill="#FFF8F0" />
+      <ellipse cx="60" cy="68" rx="18" ry="14" fill="#F2A7A7" />
+      <ellipse cx="32" cy="48" rx="10" ry="13" fill="#F2A7A7" transform="rotate(-18 32 48)" />
+      <ellipse cx="60" cy="38" rx="10" ry="13" fill="#F2A7A7" />
+      <ellipse cx="88" cy="48" rx="10" ry="13" fill="#F2A7A7" transform="rotate(18 88 48)" />
+    </svg>
+  </div>
+
+  <!-- Milk Dash Speed Lines -->
+  <div id="speed-lines" class="hidden"></div>
+
+  <!-- Top HUD -->
+  <div id="hud" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none">
+    <!-- Left Score & Badges -->
+    <div class="flex flex-col gap-1.5">
+      <div class="glass-card rounded-2xl px-3.5 py-2 flex items-center gap-3 sm:gap-4 text-[#4A3B32]">
+        <div>
+          <div class="text-[10px] sm:text-xs font-bold text-[#8A7668] leading-tight">分數</div>
+          <div id="hud-score" class="text-lg sm:text-2xl font-black leading-none tabular-nums">0</div>
+        </div>
+        <div class="w-px h-7 bg-[#4A3B32]/15"></div>
+        <div>
+          <div class="text-[10px] sm:text-xs font-bold text-[#8A7668] leading-tight">距離</div>
+          <div class="text-base sm:text-xl font-bold leading-none tabular-nums"><span id="hud-dist">0</span><span class="text-xs ml-0.5">m</span></div>
+        </div>
+        <div class="w-px h-7 bg-[#4A3B32]/15"></div>
+        <div class="flex items-center gap-1">
+          <span class="text-base sm:text-lg">🐟</span>
+          <span id="hud-fish" class="text-base sm:text-xl font-bold leading-none tabular-nums">0</span>
+        </div>
+      </div>
+
+      <!-- Status Badges -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div id="hud-mode-badge" class="bg-[#4a3b32]/75 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full backdrop-blur-sm">
+          標準
+        </div>
+        <div id="hud-ai-badge" class="hidden bg-[#5d7a8c]/90 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow-md backdrop-blur-sm">
+          🤖 AI 託管中・<span id="hud-ai-level-label">標準</span>
+        </div>
+        <div id="hud-combo-badge" class="hidden bg-[#6b8e78] text-white text-xs sm:text-sm font-bold px-3 py-0.5 rounded-full shadow-md">
+          連擊 x<span id="hud-combo">1</span>
+        </div>
+        <div id="hud-dash-badge" class="hidden bg-[#e5a93c] text-white text-xs sm:text-sm font-bold px-3 py-0.5 rounded-full shadow-md">
+          🥛 牛奶衝刺！
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="flex flex-wrap justify-end items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-ai-toggle" title="AI 自動代打 (A)" class="glass-card h-10 sm:h-11 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#4A3B32] hover:bg-white transition active:scale-95">
+        <span>🤖</span>
+        <span class="hidden sm:inline">AI 代打</span>
+      </button>
+      <button id="btn-ai-level" title="切換 AI 強度 (S)" class="hidden glass-card h-10 sm:h-11 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1 text-xs sm:text-sm font-bold text-[#5d7a8c] hover:bg-white transition active:scale-95 border border-[#5d7a8c]/40">
+        <span>⚡</span>
+        <span id="btn-ai-level-text">標準 AI</span>
+      </button>
+      <button id="btn-view-toggle" title="切換視角 (V)" class="glass-card h-10 sm:h-11 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#4A3B32] hover:bg-white transition active:scale-95">
+        <span>📷</span>
+        <span id="hud-view-label" class="hidden sm:inline">第三人稱</span>
+      </button>
+      <button id="btn-mute" title="靜音 / 開啟音效" class="glass-card w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-lg text-[#4A3B32] hover:bg-white transition active:scale-95">
+        🔊
+      </button>
+      <button id="btn-pause" title="暫停 (P / Esc)" class="glass-card w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-lg text-[#4A3B32] hover:bg-white transition active:scale-95">
+        ⏸
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="screen-start" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2e241f]/25 backdrop-blur-[2px]">
+    <div class="glass-card w-full max-w-md rounded-3xl p-6 sm:p-8 text-center text-[#4A3B32]">
+      <div class="text-5xl mb-2">🐱</div>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-wide mb-1">貓咪跑酷</h1>
+      <p class="text-sm text-[#7A6658] mb-5">在陽光明媚的日系屋頂上奔跑、閃避障礙、收集小魚乾！</p>
+
+      <!-- High Score -->
+      <div class="inline-flex items-center gap-2 bg-[#f5e6d3] px-4 py-1.5 rounded-full text-sm font-bold text-[#8c5a3c] mb-5">
+        <span>🏆 最高紀錄：</span>
+        <span id="start-high-score" class="tabular-nums">0</span>
+      </div>
+
+      <!-- Difficulty Selection -->
+      <div class="mb-4">
+        <div class="text-xs font-bold text-[#8A7668] mb-2">選擇難度</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button data-mode="easy" class="mode-btn py-2 rounded-2xl text-sm font-bold border-2 border-transparent bg-white/70 hover:bg-white transition">悠閒</button>
+          <button data-mode="normal" class="mode-btn py-2 rounded-2xl text-sm font-bold border-2 border-[#c87d55] bg-[#f7e7da] text-[#8c4b2c] transition">標準</button>
+          <button data-mode="hard" class="mode-btn py-2 rounded-2xl text-sm font-bold border-2 border-transparent bg-white/70 hover:bg-white transition">挑戰</button>
+        </div>
+      </div>
+
+      <!-- View Selection -->
+      <div class="mb-6">
+        <div class="text-xs font-bold text-[#8A7668] mb-2">預設視角（遊戲中可按 V 切換）</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-view="third" class="view-btn py-2 rounded-2xl text-sm font-bold border-2 border-[#5d7a8c] bg-[#e4edf2] text-[#3a5261] transition">第三人稱（貓咪）</button>
+          <button data-view="first" class="view-btn py-2 rounded-2xl text-sm font-bold border-2 border-transparent bg-white/70 hover:bg-white transition">第一人稱（貓爪）</button>
+        </div>
+      </div>
+
+      <button id="btn-start" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#d6895e] to-[#c46f45] text-white text-lg font-black shadow-lg hover:brightness-105 active:scale-[0.98] transition mb-4">
+        開始奔跑 🐾
+      </button>
+
+      <div class="text-[11px] sm:text-xs text-[#7A6658] leading-relaxed">
+        電腦：方向鍵 / WASD / 空白鍵跳躍<br />
+        快捷鍵：<b>V</b> 切換視角・<b>A</b> AI 代打・<b>S</b> AI 強度（手動時滑行）<br />
+        手機：上下左右滑動操作
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="screen-pause" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2e241f]/35 backdrop-blur-sm">
+    <div class="glass-card w-full max-w-xs rounded-3xl p-6 text-center text-[#4A3B32]">
+      <div class="text-4xl mb-2">⏸</div>
+      <h2 class="text-2xl font-black mb-5">遊戲暫停</h2>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-resume" class="w-full py-3 rounded-2xl bg-[#6b8e78] text-white font-bold shadow hover:brightness-105 active:scale-95 transition">繼續遊戲</button>
+        <button id="btn-restart-pause" class="w-full py-3 rounded-2xl bg-[#d6895e] text-white font-bold shadow hover:brightness-105 active:scale-95 transition">重新開始</button>
+        <button id="btn-home-pause" class="w-full py-2.5 rounded-2xl bg-white/80 text-[#4A3B32] font-bold hover:bg-white transition">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="screen-gameover" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#2e241f]/40 backdrop-blur-sm">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-6 sm:p-7 text-center text-[#4A3B32]">
+      <div class="text-5xl mb-2">🙀</div>
+      <h2 class="text-2xl sm:text-3xl font-black mb-1">撞到啦！</h2>
+      <p id="gameover-new-record" class="hidden text-sm font-bold text-[#d48b28] mb-3">🎉 刷新最高紀錄！</p>
+
+      <div class="grid grid-cols-3 gap-2 bg-white/60 rounded-2xl p-3 my-4">
+        <div>
+          <div class="text-[11px] font-bold text-[#8A7668]">分數</div>
+          <div id="go-score" class="text-xl font-black tabular-nums">0</div>
+        </div>
+        <div>
+          <div class="text-[11px] font-bold text-[#8A7668]">距離</div>
+          <div class="text-xl font-black tabular-nums"><span id="go-dist">0</span>m</div>
+        </div>
+        <div>
+          <div class="text-[11px] font-bold text-[#8A7668]">小魚乾</div>
+          <div id="go-fish" class="text-xl font-black tabular-nums">0</div>
+        </div>
+      </div>
+
+      <div class="text-xs font-bold text-[#7A6658] mb-5">
+        歷史最高：<span id="go-high-score" class="tabular-nums">0</span> 分
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-retry" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#d6895e] to-[#c46f45] text-white text-base font-black shadow-lg hover:brightness-105 active:scale-95 transition">再跑一次 🐾</button>
+        <button id="btn-home" class="w-full py-2.5 rounded-2xl bg-white/80 text-[#4A3B32] font-bold hover:bg-white transition">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. UI ELEMENTS
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const screenStart = document.getElementById('screen-start');
+      const screenPause = document.getElementById('screen-pause');
+      const screenGameOver = document.getElementById('screen-gameover');
+
+      const hudScore = document.getElementById('hud-score');
+      const hudDist = document.getElementById('hud-dist');
+      const hudFish = document.getElementById('hud-fish');
+      const hudModeBadge = document.getElementById('hud-mode-badge');
+      const hudComboBadge = document.getElementById('hud-combo-badge');
+      const hudCombo = document.getElementById('hud-combo');
+      const hudDashBadge = document.getElementById('hud-dash-badge');
+      const hudViewLabel = document.getElementById('hud-view-label');
+      const hudAiBadge = document.getElementById('hud-ai-badge');
+      const hudAiLevelLabel = document.getElementById('hud-ai-level-label');
+
+      const btnAiToggle = document.getElementById('btn-ai-toggle');
+      const btnAiLevel = document.getElementById('btn-ai-level');
+      const btnAiLevelText = document.getElementById('btn-ai-level-text');
+      const btnMute = document.getElementById('btn-mute');
+
+      const fpOverlay = document.getElementById('fp-overlay');
+      const fpPawLeft = document.getElementById('fp-paw-left');
+      const fpPawRight = document.getElementById('fp-paw-right');
+      const speedLines = document.getElementById('speed-lines');
+
+      const startHighScore = document.getElementById('start-high-score');
+      const goScore = document.getElementById('go-score');
+      const goDist = document.getElementById('go-dist');
+      const goFish = document.getElementById('go-fish');
+      const goHighScore = document.getElementById('go-high-score');
+      const goNewRecord = document.getElementById('gameover-new-record');
+
+      // ============================================================
+      // 2. SOUND EFFECTS (Web Audio API)
+      // ============================================================
+      let audioCtx = null;
+      let isMuted = false;
+
+      function ensureAudio() {
+        if (isMuted) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freqStart, freqEnd, duration, type = 'sine', volume = 0.12) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function playFootstep() {
+        playTone(170, 90, 0.045, 'triangle', 0.025);
+      }
+      function playJumpSound() {
+        playTone(280, 560, 0.16, 'sine', 0.11);
+      }
+      function playSlideSound() {
+        playTone(240, 120, 0.14, 'triangle', 0.08);
+      }
+      function playFishSound(comboCount) {
+        const base = 620 + Math.min(comboCount, 10) * 55;
+        playTone(base, base * 1.35, 0.12, 'sine', 0.1);
+      }
+      function playMeowSound() {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(780, now + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(460, now + 0.34);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.14, now + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      }
+      function playCrashSound() {
+        playTone(160, 55, 0.28, 'sawtooth', 0.14);
+      }
+
+      // ============================================================
+      // 3. GAME CONFIG & STATE
+      // ============================================================
+      const STORAGE_KEY = 'cat_parkour_high_score_v1';
+      const LANES = [-2.5, 0, 2.5];
+      const MODES = {
+        easy:   { label: '悠閒', baseSpeed: 15, maxSpeed: 26, accel: 0.28, spawnGap: 17 },
+        normal: { label: '標準', baseSpeed: 19, maxSpeed: 34, accel: 0.42, spawnGap: 14.5 },
+        hard:   { label: '挑戰', baseSpeed: 24, maxSpeed: 42, accel: 0.58, spawnGap: 12.2 }
+      };
+
+      // AI Auto-Pilot 3 Strength Levels
+      const AI_LEVELS = {
+        gentle: { label: '溫柔', reactDist: 10.5, cooldown: 0.24, seekFish: false, seekMilk: true,  mistakeChance: 0.08, lookAhead: 18 },
+        normal: { label: '標準', reactDist: 14.5, cooldown: 0.12, seekFish: true,  seekMilk: true,  mistakeChance: 0.0,  lookAhead: 26 },
+        god:    { label: '神級', reactDist: 19.5, cooldown: 0.04, seekFish: true,  seekMilk: true,  mistakeChance: 0.0,  lookAhead: 42 }
+      };
+      const AI_ORDER = ['gentle', 'normal', 'god'];
+
+      let state = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+      let currentMode = 'normal';
+      let viewMode = 'third'; // 'third' | 'first'
+      let aiEnabled = false;
+      let aiLevel = 'normal';
+      let aiDecisionCooldown = 0;
+
+      let speed = MODES.normal.baseSpeed;
+      let score = 0;
+      let distance = 0;
+      let fishCount = 0;
+      let combo = 1;
+      let comboTimer = 0;
+      let dashTimer = 0;
+      let highScore = 0;
+
+      try {
+        highScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+      } catch (e) {
+        highScore = 0;
+      }
+      startHighScore.textContent = highScore;
+
+      // Player physics
+      let targetLane = 1;
+      let currentX = 0;
+      let playerY = 0;
+      let velY = 0;
+      const GRAVITY = -34;
+      const JUMP_VEL = 13.8;
+      let isJumping = false;
+      let isSliding = false;
+      let slideTimer = 0;
+      let runCycle = 0;
+      let stepTimer = 0;
+
+      // Spawning containers
+      const obstacles = [];
+      const pickups = [];
+      const dustParticles = [];
+      const sideBuildings = [];
+      let spawnDistanceCounter = 0;
+
+      // ============================================================
+      // 4. THREE.JS SCENE SETUP (Morandi Japanese Rooftop)
+      // ============================================================
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#c9dce6');
+      scene.fog = new THREE.Fog('#d9e4ea', 28, 92);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 140);
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight('#fff8ee', '#b59482', 0.95);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight('#fff2dc', 0.85);
+      sunLight.position.set(16, 28, 12);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 70;
+      sunLight.shadow.camera.left = -16;
+      sunLight.shadow.camera.right = 16;
+      sunLight.shadow.camera.top = 20;
+      sunLight.shadow.camera.bottom = -20;
+      scene.add(sunLight);
+
+      // Procedural Roof Tile Texture
+      function createRoofTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#c88d73';
+        ctx.fillRect(0, 0, 512, 512);
+
+        const rows = 8;
+        const cols = 6;
+        const rh = 512 / rows;
+        const cw = 512 / cols;
+
+        for (let r = 0; r < rows; r++) {
+          const offset = (r % 2) * (cw / 2);
+          for (let col = -1; col <= cols; col++) {
+            const x = col * cw + offset;
+            const y = r * rh;
+            const shade = (r + col) % 2 === 0 ? '#be8268' : '#cf967d';
+            ctx.fillStyle = shade;
+            ctx.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+            ctx.fillStyle = 'rgba(255,245,235,0.16)';
+            ctx.fillRect(x + 2, y + 2, cw - 4, 6);
+            ctx.fillStyle = 'rgba(90,55,40,0.18)';
+            ctx.fillRect(x + 2, y + rh - 6, cw - 4, 4);
+          }
+        }
+        // Subtle lane guide lines
+        ctx.fillStyle = 'rgba(255, 248, 238, 0.25)';
+        ctx.fillRect(170, 0, 6, 512);
+        ctx.fillRect(336, 0, 6, 512);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 14);
+        return tex;
+      }
+
+      const roofTexture = createRoofTexture();
+      const roofGeo = new THREE.PlaneGeometry(9.6, 130);
+      const roofMat = new THREE.MeshStandardMaterial({ map: roofTexture, roughness: 0.92, metalness: 0.02 });
+      const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+      roofMesh.rotation.x = -Math.PI / 2;
+      roofMesh.position.z = -48;
+      roofMesh.receiveShadow = true;
+      scene.add(roofMesh);
+
+      // Rooftop Side Parapets
+      const wallMat = new THREE.MeshStandardMaterial({ color: '#e6d8c8', roughness: 0.9 });
+      const leftParapet = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.65, 130), wallMat);
+      leftParapet.position.set(-5.05, 0.25, -48);
+      leftParapet.receiveShadow = true;
+      scene.add(leftParapet);
+
+      const rightParapet = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.65, 130), wallMat);
+      rightParapet.position.set(5.05, 0.25, -48);
+      rightParapet.receiveShadow = true;
+      scene.add(rightParapet);
+
+      // Soft Sun in Sky
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(5.5, 24, 24),
+        new THREE.MeshBasicMaterial({ color: '#fff3d1' })
+      );
+      sunMesh.position.set(18, 22, -78);
+      scene.add(sunMesh);
+
+      // Side Japanese Morandi Buildings
+      const buildingColors = ['#e8ded1', '#d9e0dc', '#e7d2c8', '#d7dceb', '#e4d9be'];
+      const awningColors = ['#b56e5c', '#6f8b81', '#73889a', '#c99b66'];
+
+      function createSideBuilding(side, zPos) {
+        const group = new THREE.Group();
+        const w = 4.5 + Math.random() * 2.5;
+        const h = 7 + Math.random() * 9;
+        const d = 6 + Math.random() * 4;
+        const bMat = new THREE.MeshStandardMaterial({
+          color: buildingColors[Math.floor(Math.random() * buildingColors.length)],
+          roughness: 0.95
+        });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+        body.position.y = h / 2 - 4;
+        group.add(body);
+
+        // Awning
+        if (Math.random() > 0.35) {
+          const aMat = new THREE.MeshStandardMaterial({
+            color: awningColors[Math.floor(Math.random() * awningColors.length)],
+            roughness: 0.85
+          });
+          const awning = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, d * 0.65), aMat);
+          awning.position.set(side > 0 ? -w / 2 - 0.5 : w / 2 + 0.5, 1.5, 0);
+          awning.rotation.z = side > 0 ? 0.32 : -0.32;
+          group.add(awning);
+        }
+
+        // Windows
+        const winMat = new THREE.MeshStandardMaterial({ color: '#9ab0bd', roughness: 0.3, metalness: 0.1 });
+        for (let wy = 0; wy < 2; wy++) {
+          for (let wz = -1; wz <= 1; wz += 2) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.1, 0.95), winMat);
+            win.position.set(side > 0 ? -w / 2 - 0.02 : w / 2 + 0.02, 1.2 + wy * 2.6, wz * 1.3);
+            group.add(win);
+          }
+        }
+
+        group.position.set(side * (8.8 + Math.random() * 1.6), 0, zPos);
+        scene.add(group);
+        sideBuildings.push({ mesh: group, side });
+      }
+
+      for (let z = 10; z >= -95; z -= 12) {
+        createSideBuilding(-1, z);
+        createSideBuilding(1, z - 4);
+      }
+
+      // ============================================================
+      // 5. CUTE 3D ORANGE & WHITE CAT CHARACTER
+      // ============================================================
+      const catGroup = new THREE.Group();
+      const furOrange = new THREE.MeshStandardMaterial({ color: '#e89d65', roughness: 0.82 });
+      const furWhite = new THREE.MeshStandardMaterial({ color: '#fff8f0', roughness: 0.85 });
+      const nosePink = new THREE.MeshStandardMaterial({ color: '#f09aa0', roughness: 0.6 });
+      const eyeDark = new THREE.MeshStandardMaterial({ color: '#3b2d26', roughness: 0.3 });
+
+      // Body
+      const catBodyGroup = new THREE.Group();
+      catGroup.add(catBodyGroup);
+
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.56, 20, 16), furOrange);
+      torso.scale.set(0.92, 0.86, 1.35);
+      torso.position.set(0, 0.72, 0);
+      torso.castShadow = true;
+      catBodyGroup.add(torso);
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 14), furWhite);
+      belly.scale.set(0.84, 0.68, 1.2);
+      belly.position.set(0, 0.58, 0.04);
+      catBodyGroup.add(belly);
+
+      // Head
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.08, -0.58);
+      catBodyGroup.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16), furOrange);
+      head.scale.set(1.06, 0.96, 0.96);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const snout = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), furWhite);
+      snout.scale.set(1.15, 0.8, 0.8);
+      snout.position.set(0, -0.09, -0.34);
+      headGroup.add(snout);
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), nosePink);
+      nose.position.set(0, -0.02, -0.49);
+      headGroup.add(nose);
+
+      // Eyes
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeDark);
+      eyeL.position.set(-0.17, 0.06, -0.38);
+      headGroup.add(eyeL);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeDark);
+      eyeR.position.set(0.17, 0.06, -0.38);
+      headGroup.add(eyeR);
+
+      // Ears
+      function createEar(xPos, rotZ) {
+        const earG = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), furOrange);
+        outer.rotation.y = Math.PI / 4;
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.22, 4), nosePink);
+        inner.rotation.y = Math.PI / 4;
+        inner.position.set(0, -0.02, -0.04);
+        earG.add(outer, inner);
+        earG.position.set(xPos, 0.42, -0.02);
+        earG.rotation.z = rotZ;
+        return earG;
+      }
+      const earL = createEar(-0.24, 0.26);
+      const earR = createEar(0.24, -0.26);
+      headGroup.add(earL, earR);
+
+      // 3D Whiskers
+      const whiskerMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      [-1, 1].forEach(side => {
+        for (let i = -1; i <= 1; i++) {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.015, 0.015), whiskerMat);
+          w.position.set(side * 0.28, -0.07 + i * 0.05, -0.39);
+          w.rotation.z = side * i * 0.14;
+          headGroup.add(w);
+        }
+      });
+
+      // Tail
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.82, 0.72);
+      const tailMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.88, 10), furOrange);
+      tailMesh.position.set(0, 0.32, 0.22);
+      tailMesh.rotation.x = 0.55;
+      tailMesh.castShadow = true;
+      const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), furWhite);
+      tailTip.position.set(0, 0.72, 0.46);
+      tailPivot.add(tailMesh, tailTip);
+      catBodyGroup.add(tailPivot);
+
+      // 4 Animated Legs
+      function createLeg(x, z) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, 0.45, z);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.46, 10), furOrange);
+        leg.position.y = -0.22;
+        leg.castShadow = true;
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), furWhite);
+        paw.position.set(0, -0.44, -0.03);
+        pivot.add(leg, paw);
+        return pivot;
+      }
+      const legFL = createLeg(-0.26, -0.38);
+      const legFR = createLeg(0.26, -0.38);
+      const legBL = createLeg(-0.26, 0.36);
+      const legBR = createLeg(0.26, 0.36);
+      catBodyGroup.add(legFL, legFR, legBL, legBR);
+
+      // Milk Invincibility Golden Ring
+      const dashRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.95, 0.055, 12, 32),
+        new THREE.MeshBasicMaterial({ color: '#ffcf5c', transparent: true, opacity: 0.88 })
+      );
+      dashRing.position.set(0, 0.78, 0);
+      dashRing.visible = false;
+      catGroup.add(dashRing);
+
+      scene.add(catGroup);
+
+      // Dust particles
+      const dustGeo = new THREE.SphereGeometry(0.14, 8, 8);
+      function spawnDust(x, y, z, count = 3) {
+        for (let i = 0; i < count; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: '#fff8ee', transparent: true, opacity: 0.75 });
+          const p = new THREE.Mesh(dustGeo, mat);
+          p.position.set(x + (Math.random() - 0.5) * 0.5, y + 0.1, z + 0.35);
+          scene.add(p);
+          dustParticles.push({
+            mesh: p,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: 0.9 + Math.random() * 1.4,
+            vz: 2 + Math.random() * 2,
+            life: 0.42
+          });
+        }
+      }
+
+      // ============================================================
+      // 6. OBSTACLES & PICKUPS
+      // ============================================================
+      function createObstacle(type, laneIdx, zPos) {
+        const group = new THREE.Group();
+        const x = LANES[laneIdx];
+
+        if (type === 'low') {
+          // Cardboard Box or Flower Pot
+          if (Math.random() > 0.45) {
+            const box = new THREE.Mesh(
+              new THREE.BoxGeometry(1.5, 0.92, 1.15),
+              new THREE.MeshStandardMaterial({ color: '#cfa074', roughness: 0.9 })
+            );
+            box.position.y = 0.46;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            const tape = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.94, 1.17),
+              new THREE.MeshStandardMaterial({ color: '#e8d0b3', roughness: 0.8 })
+            );
+            tape.position.y = 0.46;
+            group.add(box, tape);
+          } else {
+            const pot = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.65, 0.48, 0.75, 14),
+              new THREE.MeshStandardMaterial({ color: '#b86c54', roughness: 0.85 })
+            );
+            pot.position.y = 0.375;
+            pot.castShadow = true;
+            const bush = new THREE.Mesh(
+              new THREE.SphereGeometry(0.58, 12, 10),
+              new THREE.MeshStandardMaterial({ color: '#6b8e78', roughness: 0.9 })
+            );
+            bush.position.y = 0.86;
+            bush.castShadow = true;
+            group.add(pot, bush);
+          }
+        } else if (type === 'high') {
+          // Clothesline (slide under!)
+          const poleMat = new THREE.MeshStandardMaterial({ color: '#8f7d6e', roughness: 0.8 });
+          const poleL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.55, 8), poleMat);
+          poleL.position.set(-1.05, 1.27, 0);
+          const poleR = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.55, 8), poleMat);
+          poleR.position.set(1.05, 1.27, 0);
+          const rope = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.06, 0.06), poleMat);
+          rope.position.set(0, 2.38, 0);
+          const shirtColors = ['#9cb4c2', '#e5b8b8', '#f2e8dc'];
+          const shirt = new THREE.Mesh(
+            new THREE.BoxGeometry(1.55, 1.15, 0.14),
+            new THREE.MeshStandardMaterial({
+              color: shirtColors[Math.floor(Math.random() * shirtColors.length)],
+              roughness: 0.9
+            })
+          );
+          shirt.position.set(0, 1.78, 0);
+          shirt.castShadow = true;
+          group.add(poleL, poleR, rope, shirt);
+        } else {
+          // Tall Chimney / Wall (must switch lane)
+          const wall = new THREE.Mesh(
+            new THREE.BoxGeometry(1.68, 3.0, 1.35),
+            new THREE.MeshStandardMaterial({ color: '#a89f97', roughness: 0.92 })
+          );
+          wall.position.y = 1.5;
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          const cap = new THREE.Mesh(
+            new THREE.BoxGeometry(1.9, 0.3, 1.55),
+            new THREE.MeshStandardMaterial({ color: '#7d736b', roughness: 0.9 })
+          );
+          cap.position.y = 3.05;
+          group.add(wall, cap);
+        }
+
+        group.position.set(x, 0, zPos);
+        scene.add(group);
+        obstacles.push({ type, lane: laneIdx, mesh: group });
+      }
+
+      function createPickup(type, laneIdx, zPos) {
+        const group = new THREE.Group();
+        const x = LANES[laneIdx];
+
+        if (type === 'fish') {
+          const fishMat = new THREE.MeshStandardMaterial({
+            color: '#6ec5e9',
+            emissive: '#3891b8',
+            emissiveIntensity: 0.45,
+            roughness: 0.3
+          });
+          const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), fishMat);
+          body.scale.set(1.3, 0.72, 0.42);
+          const tail = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 4), fishMat);
+          tail.position.x = -0.42;
+          tail.rotation.z = -Math.PI / 2;
+          group.add(body, tail);
+          group.position.set(x, 1.0, zPos);
+        } else {
+          // Milk Bottle
+          const bottle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.28, 0.75, 14),
+            new THREE.MeshStandardMaterial({
+              color: '#fffdf7',
+              emissive: '#ffe4a3',
+              emissiveIntensity: 0.38,
+              roughness: 0.25
+            })
+          );
+          const cap = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.16, 0.16, 0.14, 12),
+            new THREE.MeshStandardMaterial({ color: '#e5a93c', roughness: 0.4 })
+          );
+          cap.position.y = 0.44;
+          group.add(bottle, cap);
+          group.position.set(x, 1.08, zPos);
+        }
+
+        scene.add(group);
+        pickups.push({ type, lane: laneIdx, mesh: group, baseY: group.position.y });
+      }
+
+      function spawnWave(zPos) {
+        const laneIndices = [0, 1, 2];
+        // Shuffle lanes
+        for (let i = laneIndices.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [laneIndices[i], laneIndices[j]] = [laneIndices[j], laneIndices[i]];
+        }
+
+        const obsCount = Math.random() < (currentMode === 'hard' ? 0.55 : currentMode === 'normal' ? 0.35 : 0.18) ? 2 : 1;
+        const obsTypes = ['low', 'high', 'tall'];
+
+        for (let i = 0; i < obsCount; i++) {
+          const chosenType = obsTypes[Math.floor(Math.random() * obsTypes.length)];
+          createObstacle(chosenType, laneIndices[i], zPos);
+        }
+
+        // Always leave at least 1 safe lane with optional pickup
+        const safeLane = laneIndices[obsCount];
+        if (Math.random() < 0.72) {
+          const isMilk = Math.random() < 0.14;
+          createPickup(isMilk ? 'milk' : 'fish', safeLane, zPos);
+        }
+      }
+
+      // ============================================================
+      // 7. VIEW MODE & AI UI HELPERS
+      // ============================================================
+      function applyViewVisibility() {
+        const isFirst = viewMode === 'first';
+        catGroup.visible = !isFirst;
+        fpOverlay.classList.toggle('hidden', !isFirst || state === 'start');
+        hudViewLabel.textContent = isFirst ? '第一人稱' : '第三人稱';
+
+        document.querySelectorAll('.view-btn').forEach(btn => {
+          const active = btn.dataset.view === viewMode;
+          btn.classList.toggle('border-[#5d7a8c]', active);
+          btn.classList.toggle('bg-[#e4edf2]', active);
+          btn.classList.toggle('text-[#3a5261]', active);
+          btn.classList.toggle('border-transparent', !active);
+          btn.classList.toggle('bg-white/70', !active);
+        });
+      }
+
+      function setViewMode(mode) {
+        viewMode = mode;
+        applyViewVisibility();
+      }
+
+      function toggleViewMode() {
+        setViewMode(viewMode === 'third' ? 'first' : 'third');
+      }
+
+      function updateAiUI() {
+        const cfg = AI_LEVELS[aiLevel];
+        btnAiToggle.classList.toggle('bg-[#5d7a8c]', aiEnabled);
+        btnAiToggle.classList.toggle('text-white', aiEnabled);
+        btnAiToggle.classList.toggle('border-[#4b6575]', aiEnabled);
+        btnAiLevel.classList.toggle('hidden', !aiEnabled);
+        hudAiBadge.classList.toggle('hidden', !aiEnabled);
+        hudAiLevelLabel.textContent = cfg.label;
+        btnAiLevelText.textContent = `${cfg.label} AI`;
+      }
+
+      function toggleAiMode() {
+        aiEnabled = !aiEnabled;
+        aiDecisionCooldown = 0;
+        updateAiUI();
+      }
+
+      function cycleAiLevel() {
+        const nextIdx = (AI_ORDER.indexOf(aiLevel) + 1) % AI_ORDER.length;
+        aiLevel = AI_ORDER[nextIdx];
+        aiDecisionCooldown = 0;
+        updateAiUI();
+      }
+
+      // ============================================================
+      // 8. ACTIONS (LANE, JUMP, SLIDE)
+      // ============================================================
+      function switchLane(dir) {
+        const next = Math.max(0, Math.min(2, targetLane + dir));
+        if (next !== targetLane) {
+          targetLane = next;
+        }
+      }
+
+      function doJump() {
+        if (!isJumping) {
+          isJumping = true;
+          isSliding = false;
+          slideTimer = 0;
+          velY = JUMP_VEL;
+          spawnDust(currentX, 0, 0, 4);
+          playJumpSound();
+        }
+      }
+
+      function doSlide() {
+        if (isJumping) {
+          velY = -22; // Fast drop into slide
+        }
+        isSliding = true;
+        slideTimer = 0.62;
+        playSlideSound();
+      }
+
+      // ============================================================
+      // 9. AI AUTO-PILOT ALGORITHM (Zero API Key)
+      // ============================================================
+      function isLaneBlockedNear(laneIdx, minZ, maxZ) {
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (o.lane === laneIdx && o.mesh.position.z >= minZ && o.mesh.position.z <= maxZ) {
+            return o;
+          }
+        }
+        return null;
+      }
+
+      function runAiPilot(dt, effectiveSpeed) {
+        if (!aiEnabled || state !== 'playing') return;
+        aiDecisionCooldown -= dt;
+        if (aiDecisionCooldown > 0) return;
+
+        const cfg = AI_LEVELS[aiLevel];
+        const reactDist = cfg.reactDist + (effectiveSpeed - 20) * (aiLevel === 'god' ? 0.55 : 0.35);
+
+        // 1. Check immediate threat in current lane
+        let closestObs = null;
+        let closestDist = Infinity;
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          const z = o.mesh.position.z;
+          if (o.lane === targetLane && z < 0.8 && z > -reactDist) {
+            const dist = -z;
+            if (dist < closestDist) {
+              closestDist = dist;
+              closestObs = o;
+            }
+          }
+        }
+
+        if (closestObs && dashTimer <= 0) {
+          if (cfg.mistakeChance > 0 && Math.random() < cfg.mistakeChance) {
+            aiDecisionCooldown = cfg.cooldown;
+            return;
+          }
+
+          if (closestObs.type === 'low') {
+            if (!isJumping) {
+              doJump();
+              aiDecisionCooldown = cfg.cooldown;
+              return;
+            }
+          } else if (closestObs.type === 'high') {
+            if (!isSliding) {
+              doSlide();
+              aiDecisionCooldown = cfg.cooldown;
+              return;
+            }
+          } else if (closestObs.type === 'tall') {
+            const candidates = [0, 1, 2].filter(l => l !== targetLane);
+            candidates.sort((a, b) => Math.abs(a - targetLane) - Math.abs(b - targetLane));
+            for (const cand of candidates) {
+              if (!isLaneBlockedNear(cand, -reactDist * 0.9, 1.5)) {
+                switchLane(cand > targetLane ? 1 : -1);
+                aiDecisionCooldown = cfg.cooldown;
+                return;
+              }
+            }
+          }
+        }
+
+        // 2. When safe, seek pickups (Milk > Fish)
+        if (cfg.seekMilk || cfg.seekFish) {
+          let bestPickupLane = null;
+          let bestScore = 0;
+          for (let i = 0; i < pickups.length; i++) {
+            const p = pickups[i];
+            const z = p.mesh.position.z;
+            if (z < -1.5 && z > -cfg.lookAhead) {
+              if (p.type === 'milk' && !cfg.seekMilk) continue;
+              if (p.type === 'fish' && !cfg.seekFish) continue;
+              if (isLaneBlockedNear(p.lane, z - 4, 2.0) && dashTimer <= 0) continue;
+              const weight = (p.type === 'milk' ? 120 : 40) / Math.max(2, -z);
+              if (weight > bestScore) {
+                bestScore = weight;
+                bestPickupLane = p.lane;
+              }
+            }
+          }
+          if (bestPickupLane !== null && bestPickupLane !== targetLane) {
+            const stepDir = bestPickupLane > targetLane ? 1 : -1;
+            const nextLane = targetLane + stepDir;
+            if (!isLaneBlockedNear(nextLane, -reactDist * 0.85, 1.5) || dashTimer > 0) {
+              switchLane(stepDir);
+              aiDecisionCooldown = cfg.cooldown;
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 10. GAME LIFECYCLE
+      // ============================================================
+      function clearEntities() {
+        obstacles.forEach(o => scene.remove(o.mesh));
+        obstacles.length = 0;
+        pickups.forEach(p => scene.remove(p.mesh));
+        pickups.length = 0;
+        dustParticles.forEach(d => scene.remove(d.mesh));
+        dustParticles.length = 0;
+      }
+
+      function startGame() {
+        ensureAudio();
+        clearEntities();
+        const m = MODES[currentMode];
+        speed = m.baseSpeed;
+        score = 0;
+        distance = 0;
+        fishCount = 0;
+        combo = 1;
+        comboTimer = 0;
+        dashTimer = 0;
+        targetLane = 1;
+        currentX = 0;
+        playerY = 0;
+        velY = 0;
+        isJumping = false;
+        isSliding = false;
+        slideTimer = 0;
+        spawnDistanceCounter = 0;
+        aiDecisionCooldown = 0;
+
+        hudScore.textContent = '0';
+        hudDist.textContent = '0';
+        hudFish.textContent = '0';
+        hudModeBadge.textContent = m.label;
+        hudComboBadge.classList.add('hidden');
+        hudDashBadge.classList.add('hidden');
+        speedLines.classList.add('hidden');
+        dashRing.visible = false;
+
+        // Pre-populate a few waves ahead
+        for (let z = -28; z >= -76; z -= m.spawnGap) {
+          spawnWave(z);
+        }
+
+        state = 'playing';
+        screenStart.classList.add('hidden');
+        screenPause.classList.add('hidden');
+        screenGameOver.classList.add('hidden');
+        applyViewVisibility();
+      }
+
+      function pauseGame() {
+        if (state !== 'playing') return;
+        state = 'paused';
+        screenPause.classList.remove('hidden');
+      }
+
+      function resumeGame() {
+        if (state !== 'paused') return;
+        state = 'playing';
+        screenPause.classList.add('hidden');
+      }
+
+      function goHome() {
+        state = 'start';
+        clearEntities();
+        screenStart.classList.remove('hidden');
+        screenPause.classList.add('hidden');
+        screenGameOver.classList.add('hidden');
+        speedLines.classList.add('hidden');
+        hudDashBadge.classList.add('hidden');
+        dashRing.visible = false;
+        startHighScore.textContent = highScore;
+        applyViewVisibility();
+      }
+
+      function triggerGameOver() {
+        state = 'gameover';
+        playCrashSound();
+        const finalScore = Math.floor(score);
+        let isNew = false;
+        if (finalScore > highScore) {
+          highScore = finalScore;
+          isNew = true;
+          try {
+            localStorage.setItem(STORAGE_KEY, String(highScore));
+          } catch (e) {}
+        }
+        goScore.textContent = finalScore;
+        goDist.textContent = Math.floor(distance);
+        goFish.textContent = fishCount;
+        goHighScore.textContent = highScore;
+        goNewRecord.classList.toggle('hidden', !isNew);
+        speedLines.classList.add('hidden');
+        screenGameOver.classList.remove('hidden');
+      }
+
+      // ============================================================
+      // 11. INPUT HANDLERS (Keyboard & Mobile Touch Swipe)
+      // ============================================================
+      window.addEventListener('keydown', e => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
+          e.preventDefault();
+        }
+        if (e.key === 'v' || e.key === 'V') {
+          toggleViewMode();
+          return;
+        }
+        if (e.key === 'a' || e.key === 'A') {
+          if (state === 'playing' || state === 'paused') {
+            toggleAiMode();
+            return;
+          }
+        }
+        if ((e.key === 's' || e.key === 'S') && aiEnabled && state === 'playing') {
+          cycleAiLevel();
+          return;
+        }
+        if (state === 'playing') {
+          if (e.key === 'ArrowLeft') switchLane(-1);
+          else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') switchLane(1);
+          else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') doJump();
+          else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') doSlide();
+          else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') pauseGame();
+        } else if (state === 'paused') {
+          if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') resumeGame();
+        } else if (state === 'gameover' && e.key === ' ') {
+          startGame();
+        }
+      });
+
+      // Touch swipe support
+      let touchStartX = 0;
+      let touchStartY = 0;
+      canvas.addEventListener('touchstart', e => {
+        if (!e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', e => {
+        if (state !== 'playing' || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (Math.max(absX, absY) < 28) return;
+        if (absX > absY) {
+          switchLane(dx > 0 ? 1 : -1);
+        } else {
+          if (dy < 0) doJump();
+          else doSlide();
+        }
+      }, { passive: true });
+
+      // Buttons
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentMode = btn.dataset.mode;
+          document.querySelectorAll('.mode-btn').forEach(b => {
+            const active = b.dataset.mode === currentMode;
+            b.classList.toggle('border-[#c87d55]', active);
+            b.classList.toggle('bg-[#f7e7da]', active);
+            b.classList.toggle('text-[#8c4b2c]', active);
+            b.classList.toggle('border-transparent', !active);
+            b.classList.toggle('bg-white/70', !active);
+          });
+        });
+      });
+
+      document.querySelectorAll('.view-btn').forEach(btn => {
+        btn.addEventListener('click', () => setViewMode(btn.dataset.view));
+      });
+
+      btnAiToggle.addEventListener('click', toggleAiMode);
+      btnAiLevel.addEventListener('click', cycleAiLevel);
+      document.getElementById('btn-view-toggle').addEventListener('click', toggleViewMode);
+      document.getElementById('btn-start').addEventListener('click', startGame);
+      document.getElementById('btn-retry').addEventListener('click', startGame);
+      document.getElementById('btn-resume').addEventListener('click', resumeGame);
+      document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+      document.getElementById('btn-home-pause').addEventListener('click', goHome);
+      document.getElementById('btn-home').addEventListener('click', goHome);
+      document.getElementById('btn-pause').addEventListener('click', () => {
+        if (state === 'playing') pauseGame();
+        else if (state === 'paused') resumeGame();
+      });
+
+      btnMute.addEventListener('click', () => {
+        isMuted = !isMuted;
+        btnMute.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ============================================================
+      // 12. MAIN ANIMATION LOOP
+      // ============================================================
+      let lastTime = performance.now();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        const m = MODES[currentMode];
+        const isPlaying = state === 'playing';
+        const effectiveSpeed = isPlaying ? speed + (dashTimer > 0 ? 11 : 0) : 4.5;
+
+        if (isPlaying) {
+          // Speed progression
+          speed = Math.min(m.maxSpeed, speed + m.accel * dt);
+          distance += effectiveSpeed * dt * 0.45;
+          score += effectiveSpeed * dt * 0.65;
+
+          // Dash timer
+          if (dashTimer > 0) {
+            dashTimer -= dt;
+            dashRing.visible = true;
+            dashRing.rotation.z += dt * 7;
+            speedLines.classList.remove('hidden');
+            hudDashBadge.classList.remove('hidden');
+            if (dashTimer <= 0) {
+              dashRing.visible = false;
+              speedLines.classList.add('hidden');
+              hudDashBadge.classList.add('hidden');
+            }
+          }
+
+          // Combo timer
+          if (combo > 1) {
+            comboTimer -= dt;
+            if (comboTimer <= 0) {
+              combo = 1;
+              hudComboBadge.classList.add('hidden');
+            }
+          }
+
+          // Run AI Pilot when enabled
+          runAiPilot(dt, effectiveSpeed);
+
+          // Lane smoothing
+          const desiredX = LANES[targetLane];
+          currentX += (desiredX - currentX) * Math.min(1, dt * 14);
+
+          // Jump / Gravity physics
+          if (isJumping) {
+            velY += GRAVITY * dt;
+            playerY += velY * dt;
+            if (playerY <= 0) {
+              playerY = 0;
+              velY = 0;
+              isJumping = false;
+              spawnDust(currentX, 0, 0, 5);
+            }
+          }
+
+          // Slide timer
+          if (isSliding) {
+            slideTimer -= dt;
+            if (slideTimer <= 0) isSliding = false;
+          }
+
+          // Footstep dust & sound
+          runCycle += dt * effectiveSpeed * 0.65;
+          if (!isJumping && !isSliding) {
+            stepTimer -= dt;
+            if (stepTimer <= 0) {
+              stepTimer = 0.24;
+              spawnDust(currentX, 0, 0, 1);
+              playFootstep();
+            }
+          }
+
+          // Scroll ground & buildings
+          roofTexture.offset.y += effectiveSpeed * dt * 0.14;
+          spawnDistanceCounter += effectiveSpeed * dt;
+          if (spawnDistanceCounter >= m.spawnGap) {
+            spawnDistanceCounter = 0;
+            spawnWave(-82);
+          }
+
+          // Update HUD
+          hudScore.textContent = Math.floor(score);
+          hudDist.textContent = Math.floor(distance);
+          hudFish.textContent = fishCount;
+        } else if (state === 'start') {
+          runCycle += dt * 7;
+          roofTexture.offset.y += effectiveSpeed * dt * 0.1;
+          currentX = Math.sin(now * 0.0008) * 1.4;
+          playerY = 0;
+        }
+
+        // Move side buildings
+        if (state !== 'paused') {
+          for (let i = 0; i < sideBuildings.length; i++) {
+            const b = sideBuildings[i];
+            b.mesh.position.z += effectiveSpeed * dt;
+            if (b.mesh.position.z > 18) {
+              b.mesh.position.z -= 115;
+            }
+          }
+        }
+
+        // Animate Cat character
+        catGroup.position.set(currentX, playerY, 0);
+        const tiltZ = (LANES[targetLane] - currentX) * -0.14;
+        catBodyGroup.rotation.z = tiltZ;
+
+        if (isSliding) {
+          catBodyGroup.scale.set(1.12, 0.56, 1.18);
+          catBodyGroup.position.y = 0;
+        } else {
+          catBodyGroup.scale.set(1, 1, 1);
+          catBodyGroup.position.y = isJumping ? 0 : Math.abs(Math.sin(runCycle)) * 0.12;
+        }
+
+        const legSwing = isJumping ? 0.65 : isSliding ? 0.2 : Math.sin(runCycle) * 0.72;
+        legFL.rotation.x = legSwing;
+        legBR.rotation.x = legSwing;
+        legFR.rotation.x = -legSwing;
+        legBL.rotation.x = -legSwing;
+        tailPivot.rotation.z = Math.sin(runCycle * 0.8) * 0.35;
+        earL.rotation.x = Math.sin(runCycle * 1.2) * 0.1;
+        earR.rotation.x = -Math.sin(runCycle * 1.2) * 0.1;
+
+        // First-Person Paws Animation
+        if (viewMode === 'first' && isPlaying) {
+          const pawOffset = isJumping ? -55 : isSliding ? 45 : 0;
+          fpPawLeft.style.transform = `translateY(${pawOffset + Math.sin(runCycle) * 18}px) rotate(${Math.sin(runCycle) * 4}deg)`;
+          fpPawRight.style.transform = `translateY(${pawOffset - Math.sin(runCycle) * 18}px) rotate(${-Math.sin(runCycle) * 4}deg)`;
+        }
+
+        // Update Camera
+        if (viewMode === 'third') {
+          camera.position.x += (currentX * 0.68 - camera.position.x) * Math.min(1, dt * 8);
+          camera.position.y = 3.85 + playerY * 0.38;
+          camera.position.z = 7.4;
+          camera.lookAt(currentX * 0.45, 1.0 + playerY * 0.25, -10);
+        } else {
+          camera.position.set(currentX, (isSliding ? 0.68 : 1.15) + playerY, -0.35);
+          const bob = isPlaying && !isJumping ? Math.sin(runCycle * 2) * 0.04 : 0;
+          camera.lookAt(currentX, (isSliding ? 0.65 : 1.12) + playerY + bob, -18);
+        }
+
+        // Move & Check Obstacles
+        if (isPlaying) {
+          for (let i = obstacles.length - 1; i >= 0; i--) {
+            const o = obstacles[i];
+            o.mesh.position.z += effectiveSpeed * dt;
+            const z = o.mesh.position.z;
+
+            if (z > 10) {
+              scene.remove(o.mesh);
+              obstacles.splice(i, 1);
+              continue;
+            }
+
+            // Collision check
+            if (Math.abs(z) < 0.85 && Math.abs(currentX - LANES[o.lane]) < 0.95) {
+              if (dashTimer > 0) {
+                // Smash through obstacles during milk dash!
+                spawnDust(o.mesh.position.x, 0.6, z, 6);
+                scene.remove(o.mesh);
+                obstacles.splice(i, 1);
+                score += 25;
+                continue;
+              }
+              const clearedLow = o.type === 'low' && playerY > 0.78;
+              const clearedHigh = o.type === 'high' && isSliding;
+              if (!clearedLow && !clearedHigh) {
+                triggerGameOver();
+                break;
+              }
+            }
+          }
+
+          // Move & Check Pickups
+          for (let i = pickups.length - 1; i >= 0; i--) {
+            const p = pickups[i];
+            p.mesh.position.z += effectiveSpeed * dt;
+            p.mesh.rotation.y += dt * 2.8;
+            p.mesh.position.y = p.baseY + Math.sin(now * 0.005 + i) * 0.16;
+
+            if (p.mesh.position.z > 10) {
+              scene.remove(p.mesh);
+              pickups.splice(i, 1);
+              continue;
+            }
+
+            if (Math.abs(p.mesh.position.z) < 1.15 && Math.abs(currentX - LANES[p.lane]) < 1.1) {
+              if (p.type === 'fish') {
+                fishCount += 1;
+                combo = Math.min(10, combo + 1);
+                comboTimer = 3.2;
+                score += 30 * combo;
+                hudCombo.textContent = combo;
+                hudComboBadge.classList.remove('hidden');
+                playFishSound(combo);
+              } else {
+                dashTimer = 4.5;
+                score += 100;
+                playMeowSound();
+              }
+              scene.remove(p.mesh);
+              pickups.splice(i, 1);
+            }
+          }
+        }
+
+        // Update Dust Particles
+        for (let i = dustParticles.length - 1; i >= 0; i--) {
+          const d = dustParticles[i];
+          d.life -= dt;
+          if (d.life <= 0) {
+            scene.remove(d.mesh);
+            dustParticles.splice(i, 1);
+            continue;
+          }
+          d.mesh.position.x += d.vx * dt;
+          d.mesh.position.y += d.vy * dt;
+          d.mesh.position.z += d.vz * dt;
+          d.mesh.material.opacity = d.life * 1.6;
+          const s = d.life * 2.1;
+          d.mesh.scale.set(s, s, s);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize UI & Start Loop
+      applyViewVisibility();
+      updateAiUI();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
